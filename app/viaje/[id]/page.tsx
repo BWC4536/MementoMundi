@@ -1,7 +1,10 @@
-import { Landmark, MapPin, Camera, Plus, Share2 } from 'lucide-react'
+import { Landmark, MapPin, Camera, Share2 } from 'lucide-react'
 import { Navbar } from '@/components/Navbar'
 import { MotionSection } from '@/components/ui/MotionSection'
 import { StickerBadge } from '@/components/ui/StickerBadge'
+import { PhotoUploader } from '@/components/PhotoUploader'
+import { createClient } from '@/lib/supabase/server'
+import { notFound, redirect } from 'next/navigation'
 
 interface PageProps {
   params: Promise<{ id: string }>
@@ -9,33 +12,58 @@ interface PageProps {
 
 export default async function ViajePage({ params }: PageProps) {
   const { id } = await params
+  const supabase = await createClient()
 
-  // Mock trip data (TODO: fetch real data from Supabase using id)
-  const trip = {
-    id,
-    name: 'Grecia 2025',
-    place: 'Santorini, Grecia',
-    color: '#5CA4A4',
-    stickersUsed: 28,
-    stickersTotal: 50,
-    participants: ['Ana', 'Luis', 'Marta'],
-    createdAt: '2025-03-01',
-    photos: [
-      'Atardecer en Oia',
-      'Calles de Fira',
-      'Playas de arena negra',
-      'Iglesia azul y blanca',
-      'Viñedos de Santorini',
-      'Vistas al Egeo',
-    ],
+  // Verify auth
+  const { data: { user } } = await supabase.auth.getUser()
+  if (!user) {
+    redirect('/login')
   }
 
-  const progress = Math.round((trip.stickersUsed / trip.stickersTotal) * 100)
+  // Fetch real trip data
+  const { data: tripData, error } = await supabase
+    .from('trips')
+    .select(`
+      *,
+      trip_members (
+        user_id,
+        profiles ( full_name )
+      ),
+      scrapbook_entries (
+        id,
+        photo_url,
+        caption
+      )
+    `)
+    .eq('id', id)
+    .single()
+
+  if (error || !tripData) {
+    notFound()
+  }
+
+  // Transform data for UI
+  const stickersUsed = tripData.scrapbook_entries?.length || 0
+  const stickersTotal = tripData.stickers_total || 50
+  const progress = Math.round((stickersUsed / stickersTotal) * 100)
+
+  // Extract participants (including owner if needed, but here we just list names from members)
+  const participants = tripData.trip_members
+    ?.map((m: any) => m.profiles?.full_name || 'Viajero') || []
+
+  // Ensure owner is included if not explicitly in trip_members
+  if (participants.length === 0) {
+    participants.push('Propietario')
+  }
+
   const photoRotations = [-3, 2, -1, 3, -2, 1]
+
+  // We should also check if current user is owner or member to allow uploads
+  // const canUpload = tripData.owner_id === user.id || tripData.trip_members.some((m: any) => m.user_id === user.id)
 
   return (
     <div className="min-h-screen bg-cream text-navy">
-      <Navbar user={{ displayName: 'Ana García', initial: 'A' }} />
+      <Navbar user={{ displayName: user.email?.split('@')[0] || 'User', initial: user.email?.[0]?.toUpperCase() || 'U' }} />
 
       {/* Cover hero */}
       <MotionSection className="relative overflow-hidden">
@@ -45,7 +73,7 @@ export default async function ViajePage({ params }: PageProps) {
             className="relative w-full h-52 rounded-2xl overflow-hidden border-2 border-navy
                        shadow-[8px_8px_0_0_#0B2130]"
             style={{
-              background: `linear-gradient(135deg, ${trip.color}, ${trip.color}cc, #066F84)`,
+              background: `linear-gradient(135deg, ${tripData.color}, ${tripData.color}cc, #066F84)`,
             }}
           >
             {/* Subtle texture overlay */}
@@ -55,7 +83,7 @@ export default async function ViajePage({ params }: PageProps) {
             <div className="absolute inset-0 flex items-center justify-center">
               <div className="bg-cream/90 rounded-full p-6 border-2 border-navy
                               shadow-[4px_4px_0_#0B2130]">
-                <Landmark size={48} strokeWidth={2} color="#0B2150" />
+                <span className="text-4xl">{tripData.emoji || '📸'}</span>
               </div>
             </div>
 
@@ -65,7 +93,7 @@ export default async function ViajePage({ params }: PageProps) {
               style={{ ['--r' as string]: '8deg' } as React.CSSProperties}
             >
               <StickerBadge color="orange" rotate={8} size="sm">
-                {trip.stickersUsed}/{trip.stickersTotal}
+                {stickersUsed}/{stickersTotal}
               </StickerBadge>
             </div>
           </div>
@@ -74,14 +102,14 @@ export default async function ViajePage({ params }: PageProps) {
         {/* Title + place */}
         <div className="max-w-md mx-auto px-6 pb-6">
           <h1 className="font-display font-black text-navy text-4xl leading-tight mb-1">
-            {trip.name.split(' ')[0]}
+            {tripData.name.split(' ')[0]}
             <span className="block italic text-orange">
-              {trip.name.split(' ').slice(1).join(' ')}
+              {tripData.name.split(' ').slice(1).join(' ')}
             </span>
           </h1>
           <p className="font-grown text-sm text-navy/65 inline-flex items-center gap-1.5 mt-1">
             <MapPin size={14} strokeWidth={2.25} />
-            {trip.place}
+            {tripData.place}
           </p>
         </div>
       </MotionSection>
@@ -90,9 +118,9 @@ export default async function ViajePage({ params }: PageProps) {
       <MotionSection className="px-4 pb-6" delay={0.1}>
         <div className="max-w-md mx-auto grid grid-cols-3 gap-3">
           {[
-            { value: trip.stickersUsed, label: 'Pegatinas', color: 'text-orange' },
-            { value: trip.participants.length, label: 'Viajeros', color: 'text-teal-dark' },
-            { value: trip.stickersTotal - trip.stickersUsed, label: 'Restantes', color: 'text-coral' },
+            { value: stickersUsed, label: 'Pegatinas', color: 'text-orange' },
+            { value: participants.length, label: 'Viajeros', color: 'text-teal-dark' },
+            { value: Math.max(0, stickersTotal - stickersUsed), label: 'Restantes', color: 'text-coral' },
           ].map((stat, i) => (
             <div
               key={i}
@@ -134,7 +162,7 @@ export default async function ViajePage({ params }: PageProps) {
             Viajeros
           </p>
           <div className="flex gap-2 flex-wrap">
-            {trip.participants.map((p, i) => (
+            {participants.map((p, i) => (
               <div
                 key={i}
                 className="w-11 h-11 rounded-full flex items-center justify-center
@@ -159,42 +187,50 @@ export default async function ViajePage({ params }: PageProps) {
           <p className="font-grown text-xs font-bold uppercase tracking-[0.18em] text-navy/55 mb-4 px-2">
             Momentos capturados
           </p>
-          <div className="grid grid-cols-2 gap-4 px-2">
-            {trip.photos.map((caption, i) => (
-              <div
-                key={i}
-                className="polaroid w-full transition cursor-pointer
-                           hover:-translate-y-2 hover:rotate-0"
-                style={{ transform: `rotate(${photoRotations[i % photoRotations.length]}deg)` }}
-              >
-                <div className="relative aspect-square w-full bg-gradient-to-br from-orange to-coral rounded-sm overflow-hidden">
-                  <div className="absolute inset-0 grain opacity-40" aria-hidden />
-                  <div className="absolute inset-0 flex items-center justify-center">
-                    <Camera size={32} strokeWidth={1.75} color="#0B2150" className="opacity-80" />
+          {tripData.scrapbook_entries && tripData.scrapbook_entries.length > 0 ? (
+            <div className="grid grid-cols-2 gap-4 px-2">
+              {tripData.scrapbook_entries.map((entry: any, i: number) => (
+                <div
+                  key={entry.id}
+                  className="polaroid w-full transition cursor-pointer
+                             hover:-translate-y-2 hover:rotate-0"
+                  style={{ transform: `rotate(${photoRotations[i % photoRotations.length]}deg)` }}
+                >
+                  <div className="relative aspect-square w-full bg-navy/10 rounded-sm overflow-hidden">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={entry.photo_url}
+                      alt={entry.caption || 'Recuerdo de viaje'}
+                      className="absolute inset-0 w-full h-full object-cover"
+                    />
                   </div>
+                  {entry.caption && (
+                    <p className="font-display italic text-center mt-2 text-navy text-sm">
+                      {entry.caption}
+                    </p>
+                  )}
                 </div>
-                <p className="font-display italic text-center mt-2 text-navy text-sm">
-                  {caption}
-                </p>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          ) : (
+            <div className="bg-navy/5 border-2 border-dashed border-navy/20 rounded-xl p-8 text-center">
+              <Camera className="mx-auto text-navy/40 mb-3" size={32} />
+              <p className="font-grown text-sm text-navy/60">
+                Aún no has agregado ninguna pegatina a tu viaje.
+              </p>
+            </div>
+          )}
         </div>
       </MotionSection>
 
       {/* CTAs */}
       <MotionSection className="px-6 pb-24" delay={0.3}>
         <div className="max-w-md mx-auto space-y-3">
-          <button
-            className="w-full inline-flex items-center justify-center gap-2
-                       bg-orange text-navy font-bold px-6 py-3.5 rounded-full
-                       border-2 border-navy
-                       shadow-[0_8px_0_-2px_#0B2130]
-                       transition hover:translate-y-0.5 hover:shadow-[0_4px_0_-2px_#0B2130]"
-          >
-            <Plus size={18} strokeWidth={2.5} />
-            Agregar pegatinas
-          </button>
+          <PhotoUploader 
+            tripId={tripData.id} 
+            stickersTotal={stickersTotal} 
+            stickersUsed={stickersUsed} 
+          />
           <button
             className="w-full inline-flex items-center justify-center gap-2
                        bg-navy text-cream font-bold px-6 py-3.5 rounded-full

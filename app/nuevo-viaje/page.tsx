@@ -1,7 +1,7 @@
 'use client'
 
-import { useState } from 'react'
-import { useRouter } from 'next/navigation'
+import { useState, useEffect, Suspense } from 'react'
+import { useRouter, useSearchParams } from 'next/navigation'
 import Link from 'next/link'
 import { motion, AnimatePresence } from 'framer-motion'
 import { Camera, CheckCircle2, ArrowLeft } from 'lucide-react'
@@ -28,12 +28,22 @@ const variants = {
   exit: (dir: number) => ({ x: dir > 0 ? -40 : 40, opacity: 0 }),
 }
 
-export default function NuevoViajePage() {
+function NuevoViajeContent() {
   const router = useRouter()
+  const searchParams = useSearchParams()
   const flow = useNewTripFlow()
   const [scannerOpen, setScannerOpen] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [direction, setDirection] = useState(1) // 1 = forward, -1 = back
+
+  useEffect(() => {
+    const code = searchParams.get('qrCode')
+    if (code && !flow.data.qrCode && flow.step === 1) {
+      flow.update({ qrCode: code })
+      setDirection(1)
+      flow.next()
+    }
+  }, [searchParams, flow])
 
   function goNext() { setDirection(1); flow.next() }
   function goBack() { setDirection(-1); flow.back() }
@@ -277,5 +287,13 @@ export default function NuevoViajePage() {
         />
       )}
     </div>
+  )
+}
+
+export default function NuevoViajePage() {
+  return (
+    <Suspense fallback={<div className="min-h-screen bg-cream flex items-center justify-center">Cargando...</div>}>
+      <NuevoViajeContent />
+    </Suspense>
   )
 }
