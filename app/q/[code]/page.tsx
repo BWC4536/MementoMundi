@@ -15,7 +15,7 @@ export default async function QRCodeRedirect({ params }: PageProps) {
   const supabase = await createClient()
 
   // Buscar si el código ya está vinculado a un viaje
-  const { data: qrData, error } = await supabase
+  const { data: qrData } = await supabase
     .from('qr_codes')
     .select('trip_id')
     .eq('code', code)
