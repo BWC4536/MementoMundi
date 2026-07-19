@@ -4,14 +4,12 @@ import {
   Head,
   Heading,
   Html,
-  Img,
   Link,
   Preview,
   Section,
   Text,
   Tailwind
 } from '@react-email/components'
-import * as React from 'react'
 
 interface OrderConfirmationEmailProps {
   customerName?: string

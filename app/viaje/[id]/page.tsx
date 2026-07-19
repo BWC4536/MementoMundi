@@ -1,4 +1,4 @@
-import { Landmark, MapPin, Camera, Share2 } from 'lucide-react'
+import { MapPin, Camera, Share2 } from 'lucide-react'
 import { Navbar } from '@/components/Navbar'
 import { MotionSection } from '@/components/ui/MotionSection'
 import { StickerBadge } from '@/components/ui/StickerBadge'
@@ -162,7 +162,7 @@ export default async function ViajePage({ params }: PageProps) {
             Viajeros
           </p>
           <div className="flex gap-2 flex-wrap">
-            {participants.map((p, i) => (
+            {participants.map((p: any, i: number) => (
               <div
                 key={i}
                 className="w-11 h-11 rounded-full flex items-center justify-center
