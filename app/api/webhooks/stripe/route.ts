@@ -39,7 +39,7 @@ export async function POST(req: Request) {
     const userId = session.metadata?.userId
     const amountTotal = session.amount_total || 0
     const paymentIntentId = session.payment_intent as string | null
-    const shippingDetails = session.shipping_details
+    const shippingDetails = (session as any).shipping_details
     const customerEmail = session.customer_details?.email
 
     if (userId) {
