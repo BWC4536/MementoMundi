@@ -22,8 +22,9 @@ export default async function QRCodeRedirect({ params }: PageProps) {
     .single()
 
   if (qrData?.trip_id) {
-    // Incrementar el contador de escaneos (opcional pero útil para métricas)
-    await supabase.rpc('increment_qr_scan_count', { qr_code_input: code }).catch(() => {})
+    try {
+      await supabase.rpc('increment_qr_scan_count', { qr_code_input: code })
+    } catch (e) {}
     
     // Redirigir al viaje existente
     redirect(`/viaje/${qrData.trip_id}`)
